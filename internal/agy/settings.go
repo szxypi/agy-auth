@@ -20,6 +20,50 @@ func defaultSettingsFilePath(tokenFile string) string {
 	return filepath.Join(filepath.Dir(tokenFile), "settings.json")
 }
 
+// SeedSettingsIfMissing initializes targetPath from sourcePath (if present)
+// when targetPath does not yet exist, stripping any account-scoped "gcp" block
+// so SyncSettings can apply the target account's scope afterward.
+func SeedSettingsIfMissing(targetPath, sourcePath string) error {
+	if targetPath == "" || sourcePath == "" || filepath.Clean(targetPath) == filepath.Clean(sourcePath) {
+		return nil
+	}
+	if _, err := os.Stat(targetPath); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("stat target settings: %w", err)
+	}
+	data, err := os.ReadFile(sourcePath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("read source settings: %w", err)
+	}
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 {
+		return nil
+	}
+	var doc map[string]any
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return fmt.Errorf("parse source settings %s: %w", sourcePath, err)
+	}
+	if doc == nil {
+		doc = make(map[string]any)
+	}
+	delete(doc, "gcp")
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode settings: %w", err)
+	}
+	out = append(out, '\n')
+	if err := writeFileAtomic(targetPath, out, 0o600); err != nil {
+		return fmt.Errorf("write settings: %w", err)
+	}
+	return nil
+}
+
 // SyncSettings updates or cleans up the agy settings.json file to match the active account.
 // When switching to a GCP account, it ensures the "gcp" block contains the project and location.
 // When switching to a consumer account, it removes the "gcp" block so agy does not attempt

@@ -143,3 +143,55 @@ func TestSyncSettingsPreservesLargeIntegers(t *testing.T) {
 		t.Errorf("largeId mutated = %s, want 9007199254740993", doc["largeId"])
 	}
 }
+
+func TestSeedSettingsIfMissingStripsGCPAndDoesNotOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.json")
+	dst := filepath.Join(dir, "sub", "dst.json")
+
+	// Missing source is a safe no-op.
+	if err := SeedSettingsIfMissing(dst, src); err != nil {
+		t.Fatalf("missing source failed: %v", err)
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatal("expected destination not to be created when source is missing")
+	}
+
+	sourceDoc := `{"model":"Gemini 4 Hydrogen (High)","largeId":9007199254740993,"gcp":{"project":"other-proj","location":"us"}}`
+	if err := os.WriteFile(src, []byte(sourceDoc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedSettingsIfMissing(dst, src); err != nil {
+		t.Fatalf("SeedSettingsIfMissing failed: %v", err)
+	}
+
+	raw, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, hasGCP := doc["gcp"]; hasGCP {
+		t.Errorf("expected gcp stripped from seeded settings, got %s", string(doc["gcp"]))
+	}
+	if string(doc["largeId"]) != "9007199254740993" {
+		t.Errorf("largeId = %s, want 9007199254740993", doc["largeId"])
+	}
+
+	// Existing destination must not be overwritten.
+	if err := os.WriteFile(dst, []byte(`{"model":"custom"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedSettingsIfMissing(dst, src); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != `{"model":"custom"}` {
+		t.Errorf("existing destination overwritten: %s", string(after))
+	}
+}

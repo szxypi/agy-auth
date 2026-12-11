@@ -14,6 +14,7 @@ func (a *App) cmdPath(args []string) int {
 		"registry":          a.Store.Dir,
 		"registry_file":     a.Store.Registry,
 		"accounts_dir":      a.Store.AccountsDir,
+		"profiles_dir":      a.Store.ProfilesDir,
 		"encryption_key":    a.Store.Vault.KeyPath,
 		"agy_token_file":    a.Storage.FilePath,
 		"keyring_service":   a.Storage.Service,
@@ -37,6 +38,9 @@ func (a *App) cmdPath(args []string) int {
 	}
 	fmt.Fprintf(a.Out, "registry:      %s\n", a.Store.Dir)
 	fmt.Fprintf(a.Out, "accounts:      %s\n", a.Store.AccountsDir)
+	if a.Store.ProfilesDir != "" {
+		fmt.Fprintf(a.Out, "profiles:      %s\n", a.Store.ProfilesDir)
+	}
 	fmt.Fprintf(a.Out, "encryption:    %s\n", a.Store.Vault.KeyPath)
 	fmt.Fprintf(a.Out, "agy token:     %s\n", a.Storage.FilePath)
 	if a.Storage.DesktopFilePath != "" {

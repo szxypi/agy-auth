@@ -475,6 +475,8 @@ func TestUsageErrorsExitTwo(t *testing.T) {
 		{"login extra", []string{"login", "extra"}},
 		{"login invalid alias", []string{"login", "--alias", "1"}},
 		{"switch two queries", []string{"switch", "one", "two"}},
+		{"run missing query", []string{"run"}},
+		{"run unknown flag", []string{"run", "--nope", "personal"}},
 		{"remove all plus query", []string{"remove", "--all", "work"}},
 		{"remove missing selector", []string{"remove"}},
 		{"alias missing subcommand", []string{"alias"}},
@@ -575,6 +577,7 @@ func TestJSONUsageErrors(t *testing.T) {
 	}{
 		{"extra positional", []string{"list", "extra", "--json"}, "list"},
 		{"unknown flag", []string{"list", "--json", "--nope"}, "list"},
+		{"run with json", []string{"--json", "run", "personal"}, "run"},
 		{"unknown command", []string{"unknown-command", "--json"}, "unknown-command"},
 		{"no command", []string{"--json"}, "help"},
 	}
@@ -2847,7 +2850,7 @@ func TestConfigLiveIntervalSurvivesPurge(t *testing.T) {
 func TestEveryCommandHasHelp(t *testing.T) {
 	env := newTestEnv(t, false)
 	commands := []string{
-		"list", "add", "login", "switch", "remove", "alias",
+		"list", "add", "login", "switch", "rotate", "run", "remove", "alias",
 		"status", "current", "usage", "import", "export", "path", "clean", "config", "version",
 	}
 	for _, command := range commands {

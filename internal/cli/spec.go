@@ -146,6 +146,37 @@ var commandSpecs = []CommandSpec{
 		},
 	},
 	{
+		Name:     "run",
+		Group:    "Account management",
+		Synopsis: "run <query> [agy-args...]",
+		Summary:  "Run agy in an isolated profile for a stored account",
+		Usage:    []string{"agy-auth run [--agy <path>] [--isolated-sessions] [<query>|-] [--] [<agy-args>...]"},
+		Description: "Launch agy with a per-account --gemini_dir profile so multiple accounts can\n" +
+			"run concurrently without overwriting the active account. Flags before the\n" +
+			"account query apply to agy-auth; all arguments after the account query are\n" +
+			"passed straight through to agy.\n" +
+			"Credentials, installation_id, settings.json, and cache/ (including -c)\n" +
+			"remain per-account, while skills, hooks, plugins, rules, MCP config, and\n" +
+			"conversation history (/resume, --conversation) are shared from ~/.gemini.\n" +
+			"Pass --isolated-sessions to isolate conversation history too.",
+		Options: []OptionSpec{
+			{Flag: "--agy <path>", Description: "agy executable path (default: AGY_AUTH_AGY_PATH or search PATH)"},
+			{Flag: "--isolated-sessions", Description: "Keep conversations and history isolated per account"},
+		},
+		Examples: []string{
+			"agy-auth run work",
+			"agy-auth run work --dangerously-skip-permissions",
+			"agy-auth run work --conversation <id>",
+			"agy-auth run --isolated-sessions work",
+			"agy-auth run - --continue",
+		},
+		Notes: []string{
+			"Requires an agy binary that supports --gemini_dir.",
+			"Runs with AGY_ACP_FORCE_FILE_STORAGE=1 and an SSH_CONNECTION fallback so",
+			"agy stores the profile credential in its file rather than the shared OS keyring.",
+		},
+	},
+	{
 		Name:     "remove",
 		Aliases:  []string{"rm"},
 		Group:    "Account management",

@@ -294,4 +294,7 @@ func TestShouldCheckForUpdates(t *testing.T) {
 	if shouldCheckForUpdates("help", nil) {
 		t.Error("help should not check")
 	}
+	if shouldCheckForUpdates("run", []string{"personal"}) {
+		t.Error("run should not check")
+	}
 }

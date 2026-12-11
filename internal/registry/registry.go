@@ -96,6 +96,7 @@ type Store struct {
 	Dir         string
 	AccountsDir string
 	DesktopDir  string
+	ProfilesDir string
 	Registry    string
 	Vault       *agy.SnapshotVault
 	Backups     *backup.Store
@@ -120,6 +121,7 @@ func NewStore(dir string) *Store {
 		Dir:         dir,
 		AccountsDir: filepath.Join(dir, "accounts"),
 		DesktopDir:  filepath.Join(dir, "desktop"),
+		ProfilesDir: filepath.Join(dir, "profiles"),
 		Registry:    filepath.Join(dir, "registry.json"),
 		Vault:       vault,
 		Backups:     backups,
@@ -326,6 +328,31 @@ func (s *Store) DesktopProfilePath(id string) string {
 
 func (s *Store) HasDesktopProfile(id string) bool {
 	info, err := os.Stat(s.DesktopProfilePath(id))
+	return err == nil && info.IsDir()
+}
+
+// ProfileDir returns the isolated GEMINI_HOME directory for running agy as id.
+func (s *Store) ProfileDir(id string) string {
+	if s == nil || s.ProfilesDir == "" || validateID(id) != nil {
+		return ""
+	}
+	return filepath.Join(s.ProfilesDir, id)
+}
+
+// IsolatedProfileDir returns the GEMINI_HOME directory used when --isolated-sessions is passed.
+func (s *Store) IsolatedProfileDir(id string) string {
+	if s == nil || s.ProfilesDir == "" || validateID(id) != nil {
+		return ""
+	}
+	return filepath.Join(s.ProfilesDir, id+"-isolated")
+}
+
+func (s *Store) HasProfileDir(id string) bool {
+	dir := s.ProfileDir(id)
+	if dir == "" {
+		return false
+	}
+	info, err := os.Stat(dir)
 	return err == nil && info.IsDir()
 }
 
@@ -558,6 +585,12 @@ func (s *Store) DeleteToken(id string) error {
 		}
 	}
 	_ = os.RemoveAll(s.DesktopProfilePath(id))
+	if profileDir := s.ProfileDir(id); profileDir != "" {
+		_ = os.RemoveAll(profileDir)
+	}
+	if isolatedDir := s.IsolatedProfileDir(id); isolatedDir != "" {
+		_ = os.RemoveAll(isolatedDir)
+	}
 	return nil
 }
 
@@ -632,6 +665,30 @@ func (s *Store) Clean(dryRun bool) (CleanReport, error) {
 					continue
 				}
 				if err := os.RemoveAll(filepath.Join(s.DesktopDir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return report, err
+				}
+			}
+		}
+	}
+	if s.ProfilesDir != "" {
+		if pEntries, err := os.ReadDir(s.ProfilesDir); err == nil {
+			for _, entry := range pEntries {
+				if !entry.IsDir() {
+					continue
+				}
+				name := entry.Name()
+				id := strings.TrimSuffix(name, "-isolated")
+				if !strings.HasPrefix(id, "acct_") || validateID(id) != nil {
+					continue
+				}
+				if known[id] {
+					continue
+				}
+				report.Snapshots = append(report.Snapshots, filepath.Join("profiles", name))
+				if dryRun {
+					continue
+				}
+				if err := os.RemoveAll(filepath.Join(s.ProfilesDir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return report, err
 				}
 			}

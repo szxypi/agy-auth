@@ -43,6 +43,8 @@ type App struct {
 	StdinFile        *os.File
 	StdoutFile       *os.File
 	StderrFile       *os.File
+	DirectStdio      bool
+	ExecAgy          func(binary string, args []string, env []string) (int, error)
 	reader           *bufio.Reader
 }
 
@@ -88,6 +90,7 @@ func New() (*App, error) {
 		StdinFile:        os.Stdin,
 		StdoutFile:       os.Stdout,
 		StderrFile:       os.Stderr,
+		DirectStdio:      true,
 	}, nil
 }
 
@@ -135,6 +138,8 @@ func (a *App) Run(args []string) int {
 		return a.cmdSwitch(rest)
 	case "rotate":
 		return a.cmdRotate(rest)
+	case "run":
+		return a.cmdRun(rest)
 	case "remove", "rm":
 		return a.cmdRemove(rest)
 	case "alias":
@@ -162,13 +167,17 @@ func (a *App) Run(args []string) int {
 
 func (a *App) extractGlobals(args []string) []string {
 	result := make([]string, 0, len(args))
-	for _, arg := range args {
+	for i, arg := range args {
 		switch arg {
 		case "--json":
 			a.JSON = true
 		case "--no-color":
 			a.NoColor = true
 		default:
+			if arg == "run" {
+				result = append(result, args[i:]...)
+				return result
+			}
 			result = append(result, arg)
 		}
 	}

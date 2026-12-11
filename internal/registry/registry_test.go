@@ -690,6 +690,80 @@ func TestDesktopProfilePathAndClean(t *testing.T) {
 	}
 }
 
+func TestProfileDirCleanAndDelete(t *testing.T) {
+	dir := t.TempDir()
+	store := NewStore(dir)
+	if got := store.ProfileDir("../escape"); got != "" {
+		t.Fatalf("expected invalid id to yield empty profile dir, got %q", got)
+	}
+
+	// Missing registry preserves profiles for safety.
+	orphanID := "acct_orphan99999"
+	orphanDir := store.ProfileDir(orphanID)
+	if err := os.MkdirAll(orphanDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !store.HasProfileDir(orphanID) {
+		t.Fatal("expected orphan profile dir to exist")
+	}
+	report, err := store.Clean(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.Preserved || !store.HasProfileDir(orphanID) {
+		t.Fatalf("expected profile preserved when registry missing: %+v", report)
+	}
+
+	// Valid registry cleans orphan profile while keeping active profile.
+	raw := testToken(t, "keep@example.com", "sub-keep", "ref-keep", time.Now().Add(time.Hour))
+	res, err := store.Upsert(raw, "keep", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepDir := store.ProfileDir(res.Account.ID)
+	if err := os.MkdirAll(keepDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keepIsolatedDir := store.IsolatedProfileDir(res.Account.ID)
+	if err := os.MkdirAll(keepIsolatedDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	orphanIsolatedID := "acct_orphan88888"
+	if err := os.MkdirAll(store.IsolatedProfileDir(orphanIsolatedID), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err = store.Clean(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Snapshots) != 2 {
+		t.Fatalf("expected 2 orphan profiles cleaned, got: %v", report.Snapshots)
+	}
+	if store.HasProfileDir(orphanID) {
+		t.Fatal("orphan profile dir still exists after clean")
+	}
+	if _, err := os.Stat(store.IsolatedProfileDir(orphanIsolatedID)); !os.IsNotExist(err) {
+		t.Fatal("orphan isolated profile dir still exists after clean")
+	}
+	if !store.HasProfileDir(res.Account.ID) {
+		t.Fatal("active profile dir was removed by clean")
+	}
+	if _, err := os.Stat(keepIsolatedDir); err != nil {
+		t.Fatalf("active isolated profile dir was removed by clean: %v", err)
+	}
+
+	if err := store.DeleteToken(res.Account.ID); err != nil {
+		t.Fatal(err)
+	}
+	if store.HasProfileDir(res.Account.ID) {
+		t.Fatal("profile dir still exists after DeleteToken")
+	}
+	if _, err := os.Stat(keepIsolatedDir); !os.IsNotExist(err) {
+		t.Fatal("isolated profile dir still exists after DeleteToken")
+	}
+}
+
 func testGCPToken(t *testing.T, email, subject, refresh, projectID, region string, expiry time.Time) []byte {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{"email": email, "sub": subject})
