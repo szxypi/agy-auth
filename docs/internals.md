@@ -98,6 +98,7 @@ encryption.key
 registry.json
 accounts/<id>.json
 accounts/<id>.installation_id
+profiles/<id>/
 backups/active-<timestamp>.json
 backups/registry-<timestamp>.json
 ```
@@ -220,7 +221,16 @@ go-keyring's Linux `Set` uses Secret Service `CreateItem(..., replace=true)` wit
 
 ## Clean
 
-`clean` removes managed backups beyond retention and snapshot files not referenced by `registry.json`. It only considers backup names matching `active-*.json`/`registry-*.json` with the managed timestamp form and snapshot names with valid account IDs, including `accounts/<id>.installation_id`; unknown files are left alone. If `registry.json` is missing, snapshots are preserved so the registry can be rebuilt from them. `--dry-run` reports the same set without deleting anything.
+`clean` removes managed backups beyond retention and snapshot files not referenced by `registry.json`. It only considers backup names matching `active-*.json`/`registry-*.json` with the managed timestamp form and snapshot names with valid account IDs, including `accounts/<id>.installation_id` and `profiles/<id>/`; unknown files are left alone. If `registry.json` is missing, snapshots are preserved so the registry can be rebuilt from them. `--dry-run` reports the same set without deleting anything.
+
+## Concurrent execution (`run`)
+
+`agy-auth run` starts `agy --gemini_dir <profile>` against a per-account directory under `profiles/<id>/` (`0700`) (or `profiles/<id>-isolated/` with `--isolated-sessions`) so multiple accounts can run simultaneously without overwriting the global live credential or `registry.json`.
+
+- Credentials, `installation_id`, `settings.json` (seeded from `~/.gemini/antigravity-cli/settings.json` on first run with `"gcp"` stripped and synced per account), `cache/` (including per-account `last_conversations.json` used by `-c`, `default_project_id.txt`, and `onboarding.json`), `mcp/`, and `plugin_data/` stay isolated per profile. If `agy` refreshed a profile's access token during an earlier run, `run` syncs the newer credential back to `accounts/<id>.json`.
+- By default (when the profile does not already hold conflicting local session files), `antigravity-cli/{conversations,brain,annotations,presence,implicit,history.jsonl}` and non-empty `conversation_summaries.db` are symlinked from `~/.gemini/antigravity-cli/` so accounts share conversation history (`/resume`, `--conversation <id>`) while keeping concurrent `-c` pointers independent. `--isolated-sessions` disables this session linking.
+- Shared customization (`AGENTS.md`, `GEMINI.md`, `config/hooks.json`, `config/hooks`, `config/plugins`, `config/config.json`, `config/skills.json`, `config/mcp_config.json`, `antigravity-cli/keybindings.json`) is linked into the profile, and `config/skills/` and `antigravity-cli/skills/` are populated as real directories with per-skill symlinks (since `agy` skips a top-level `skills` symlink).
+- `isolatedRunEnv` strips cross-account env vars (`GEMINI_HOME`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CLOUD_PROJECT`, etc.) and injects `GEMINI_HOME=<profile>`, `AGY_ACP_FORCE_FILE_STORAGE=1`, `AGY_CLI_DISABLE_AUTO_UPDATE=true`, and an `SSH_CONNECTION` fallback when unset so `agy` reads/writes the profile file instead of the shared OS keyring.
 
 ## Import and export
 

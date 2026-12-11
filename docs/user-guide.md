@@ -15,6 +15,7 @@ This page covers behavior beyond the [README](../README.md): storage, quota view
   registry.json
   accounts/<account-id>.json
   accounts/<account-id>.installation_id
+  profiles/<account-id>/
   backups/active-<timestamp>.json
   backups/registry-<timestamp>.json
   update-check.json
@@ -27,6 +28,8 @@ Before replacing or deleting the live credential, `agy-auth` snapshots the curre
 `switch` writes the selected snapshot to both the OS keyring and the file fallback, then updates the registry. It also writes that account's CLI installation id to `~/.gemini/antigravity-cli/installation_id`. The account that is signed in keeps the id already on disk. Each later account gets its own. `add --target=desktop` does not change that file. `login` and `import --activate` save the signed-in account first when it is not stored yet, so its id is not given to the new account. By default, `switch` also swaps the Antigravity Desktop profile in `~/.config/Antigravity/` (`--target=all`). That swap restores the account's `.updaterId` in the Desktop user-data directory. The account already using Desktop keeps the id on disk. Each other account gets its own the first time a desktop switch selects it. `--target=cli` does not change `.updaterId`. Pass `--target=cli` or `--target=desktop` to restrict switching to one environment. Use `--relaunch` to gracefully restart running Desktop processes during switch. `agy` refreshes expired access tokens itself with the stored refresh token. Restart `agy` and Antigravity Desktop after switching; a running session keeps the old credential and install id.
 
 `rotate` inspects 5-hour quota across all stored accounts and automatically switches to the healthiest candidate with remaining quota when the active account is exhausted. If the active account is healthy, it reports the remaining quota and exits 0; pass `--force` to rotate unconditionally. It supports `--target=all|cli|desktop`, `--relaunch`, and `--close-desktop`.
+
+`run` launches `agy --gemini_dir <profile>` in a per-account directory under `profiles/<account-id>/` so multiple accounts can run at the same time without changing the live credential or `registry.json`. Flags before the account query (`--agy <path>`, `--isolated-sessions`) apply to `agy-auth`; arguments after the account query pass through verbatim to `agy`. Credentials, `installation_id`, `settings.json`, `mcp/`, `plugin_data/`, and `cache/` (including `-c`) stay per-account, while skills, hooks, plugins, rules, MCP config, and conversation history (`/resume`, `--conversation`) are shared from `~/.gemini` by default. Pass `--isolated-sessions` to use `profiles/<account-id>-isolated/` with separate conversation history.
 
 `export` decrypts selected snapshots and writes plaintext credential JSON to the destination. Treat exported files as secrets and delete them after use.
 
@@ -141,7 +144,7 @@ Usage and operation errors use the same envelope:
 
 `usage --json` returns `account`, `email`, `updated_at`, and a `groups` array. Each group has a `name`, `description`, and `buckets`; each bucket has `id`, `name`, `window` (`5h`/`weekly`), `remaining_fraction`, `remaining_percent`, and `reset_time`. `usage --all --json` returns an `accounts` array with the same group data plus `usage_error`. `config live --json` returns `live_interval_seconds`.
 
-Stable error codes include `usage`, `account_not_found`, `ambiguous_query`, `previous_not_found`, `credential_not_found`, `credential_error`, `credential_write_failed`, `backup_error`, `registry_error`, `state_uncertain`, `oauth_error`, `quota_error`, `import_failed`, `invalid_credential`, `export_failed`, `clean_failed`, `confirmation_required`, `confirmation_declined`, `selection_failed`, `input_error`, `agy_not_found`, `state_conflict`, `update_check_failed`, and `output_error`.
+Stable error codes include `usage`, `account_not_found`, `ambiguous_query`, `previous_not_found`, `credential_not_found`, `credential_error`, `credential_write_failed`, `backup_error`, `registry_error`, `profile_error`, `state_uncertain`, `oauth_error`, `quota_error`, `import_failed`, `invalid_credential`, `export_failed`, `clean_failed`, `confirmation_required`, `confirmation_declined`, `selection_failed`, `input_error`, `agy_not_found`, `exec_failed`, `state_conflict`, `update_check_failed`, and `output_error`.
 
 `ambiguous_query` errors include a `candidates` array with account IDs, emails, and aliases. Hints are included when there is a concrete recovery step. `import` and `export` JSON responses include a `files` array with per-file outcomes and a `summary` object; `import` keeps the `imported` account array, and `export` keeps the `exported` array.
 
@@ -162,7 +165,7 @@ Usage errors print `error:`, the command's `Usage:` block, and a `hint:` on stde
 | `AGY_AUTH_HOME` | Override the registry directory |
 | `AGY_AUTH_STORAGE=file` | Disable keyring access and use only the file backend |
 | `AGY_AUTH_AGY_TOKEN_FILE` | Override the agy fallback token path |
-| `AGY_AUTH_AGY_PATH` | Override the `agy` executable path used for OAuth client discovery and `login --via-agy` |
+| `AGY_AUTH_AGY_PATH` | Override the `agy` executable path used for `run`, OAuth client discovery, and `login --via-agy` |
 | `AGY_AUTH_DESKTOP_TOKEN_FILE` | Override the Desktop standalone fallback token path (`~/.gemini/jetski-standalone-oauth-token`) |
 | `AGY_DESKTOP_HOME` | Override the Antigravity Desktop user-data directory |
 | `AGY_DESKTOP_DATA_DIR` | Override the Antigravity Desktop `language_server` data directory (`~/.gemini/antigravity`) |
